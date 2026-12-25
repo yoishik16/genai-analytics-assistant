@@ -1,0 +1,39 @@
+# What a person who knows this data would tell a new analyst.
+# The profiler finds spelling variants, missing values and keys by itself; this adds meaning.
+title: Kestrel Fulfilment (fictional)
+tables:
+  sites:
+    about: The three warehouses.
+    columns:
+      storage_slots: Total storage slots in the building.
+  items:
+    about: One row per product.
+    columns:
+      unit_weight: {about: Weight of one unit, unit_column: weight_uom, to_base: {kg: 1, lb: 0.45359237}}
+      weight_uom: {about: Unit of unit_weight, same_as: {kg: [], lb: [lbs]}}
+  stock_snapshots:
+    about: Stock counted every Sunday. Each week repeats every product, so only one date may be added up at a time.
+    snapshot: snapshot_date
+    columns:
+      on_hand: Units in the building, including reserved ones.
+      reserved: Units promised to open orders.
+      reorder_point: Stock is low when on_hand is below this.
+      slots_used: Storage slots the product takes up. Storage utilization is slots_used over sites.storage_slots.
+  equipment:
+    about: Forklifts, reach trucks and conveyors.
+    columns:
+      kind: {same_as: {Forklift: [Fork lift]}}
+  equipment_log:
+    about: Minutes each machine spent in each state per day. Equipment utilization is running minutes over all logged minutes.
+    columns:
+      stat_cd: {about: Machine state, codes: {1: running, 2: idle, 3: down for repair}}
+  labour:
+    about: Hours worked and units handled per site, area and day. Productivity is units per hour.
+  orders:
+    about: One row per customer order. An order is on time when it shipped at or before due_at.
+    columns:
+      status: {same_as: {Shipped: [SHPD], Cancelled: [Canceled]}}
+      due_at: Promised ship time.
+      shipped_at: {about: Actual ship time, null_means: not shipped}
+  order_lines:
+    about: Products on each order. Fill rate is qty_picked over qty_ordered on shipped orders.

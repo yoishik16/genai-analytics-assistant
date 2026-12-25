@@ -1,0 +1,111 @@
+# Questions with a hand-written correct query. `kind` is what the assistant should do.
+- {id: open_orders, ask: "How many orders are still open?", sql: "SELECT COUNT(*) AS open_orders FROM orders WHERE canon('orders.status', status) = 'Open'"}
+- {id: status_mix, ask: "Break orders down by status.", sql: "SELECT canon('orders.status', status) AS order_status, COUNT(*) AS orders FROM orders GROUP BY 1 ORDER BY 2 DESC"}
+- id: on_time_site
+  ask: "What share of shipped orders went out on time at each site?"
+  sql: |
+    SELECT s.site_name, ROUND(100.0 * AVG(o.shipped_at <= o.due_at), 1) AS on_time_pct
+    FROM orders AS o JOIN sites AS s ON s.site_id = o.site_id
+    WHERE canon('orders.status', o.status) = 'Shipped' GROUP BY s.site_name ORDER BY 2
+- id: on_time_month
+  ask: "How has Calgary's on-time rate changed by month?"
+  sql: |
+    SELECT SUBSTR(o.created_at, 1, 7) AS month, ROUND(100.0 * AVG(o.shipped_at <= o.due_at), 1) AS on_time_pct
+    FROM orders AS o JOIN sites AS s ON s.site_id = o.site_id
+    WHERE s.site_name = 'Calgary' AND canon('orders.status', o.status) = 'Shipped' GROUP BY 1 ORDER BY 1
+- {id: cancel_rate, ask: "What percentage of express orders were cancelled?", sql: "SELECT ROUND(100.0 * AVG(canon('orders.status', status) = 'Cancelled'), 1) AS cancelled_pct FROM orders WHERE priority = 'Express'"}
+- id: stock_site
+  ask: "How many units does each site have in stock right now?"
+  sql: |
+    SELECT s.site_name, SUM(k.on_hand) AS units_on_hand FROM stock_snapshots AS k JOIN sites AS s ON s.site_id = k.site_id
+    WHERE k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY s.site_name ORDER BY 2 DESC
+- id: stock_trend
+  ask: "Show total units on hand each week."
+  sql: "SELECT snapshot_date, SUM(on_hand) AS units_on_hand FROM stock_snapshots GROUP BY snapshot_date ORDER BY snapshot_date"
+- id: low_stock
+  ask: "How many products are below their reorder point at each site in the latest count?"
+  sql: |
+    SELECT site_id, COUNT(*) AS products_below FROM stock_snapshots
+    WHERE on_hand < reorder_point AND snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY site_id ORDER BY 2 DESC
+- id: storage_util
+  ask: "How full is each warehouse?"
+  sql: |
+    WITH used AS (SELECT site_id, SUM(slots_used) AS slots FROM stock_snapshots
+      WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY site_id)
+    SELECT s.site_name, ROUND(100.0 * u.slots / s.storage_slots, 1) AS storage_used_pct
+    FROM used AS u JOIN sites AS s ON s.site_id = u.site_id ORDER BY 2 DESC
+- id: stock_category
+  ask: "Which product category takes up the most storage slots in the latest count?"
+  sql: |
+    SELECT canon('items.category', i.category) AS product_category, SUM(k.slots_used) AS slots
+    FROM stock_snapshots AS k JOIN items AS i ON i.sku = k.sku
+    WHERE k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY 1 ORDER BY 2 DESC
+- id: stock_weight
+  ask: "What is the total weight in kg of the stock in Laval in the latest count?"
+  sql: |
+    SELECT ROUND(SUM(k.on_hand * i.unit_weight * CASE canon('items.weight_uom', i.weight_uom) WHEN 'lb' THEN 0.45359237 ELSE 1 END), 0) AS total_kg
+    FROM stock_snapshots AS k JOIN items AS i ON i.sku = k.sku JOIN sites AS s ON s.site_id = k.site_id
+    WHERE s.site_name = 'Laval' AND k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots)
+- id: heaviest
+  ask: "Which five products are heaviest per unit, in kg?"
+  sql: |
+    SELECT sku, description, ROUND(unit_weight * CASE canon('items.weight_uom', weight_uom) WHEN 'lb' THEN 0.45359237 ELSE 1 END, 2) AS kg
+    FROM items ORDER BY 3 DESC LIMIT 5
+- id: equip_util
+  ask: "What is equipment utilization by type of machine?"
+  sql: |
+    SELECT canon('equipment.kind', e.kind) AS machine, ROUND(100.0 * SUM(CASE WHEN l.stat_cd = 1 THEN l.minutes ELSE 0 END) / SUM(l.minutes), 1) AS running_pct
+    FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id GROUP BY 1 ORDER BY 2 DESC
+- id: downtime
+  ask: "Which site lost the most hours to equipment repair in November 2026?"
+  sql: |
+    SELECT s.site_name, ROUND(SUM(l.minutes) / 60.0, 1) AS repair_hours
+    FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id JOIN sites AS s ON s.site_id = e.site_id
+    WHERE l.stat_cd = 3 AND l.work_date BETWEEN '2026-11-01' AND '2026-11-30' GROUP BY s.site_name ORDER BY 2 DESC
+- {id: machine_count, ask: "How many forklifts do we have at each site?", sql: "SELECT site_id, COUNT(*) AS forklifts FROM equipment WHERE canon('equipment.kind', kind) = 'Forklift' GROUP BY site_id ORDER BY 2 DESC"}
+- id: productivity
+  ask: "Compare units per hour across areas."
+  sql: "SELECT area, ROUND(1.0 * SUM(units) / SUM(hours), 1) AS units_per_hour FROM labour GROUP BY area ORDER BY 2 DESC"
+- id: packing_site
+  ask: "Which site is slowest at packing?"
+  sql: |
+    SELECT s.site_name, ROUND(1.0 * SUM(l.units) / SUM(l.hours), 1) AS units_per_hour
+    FROM labour AS l JOIN sites AS s ON s.site_id = l.site_id WHERE l.area = 'Packing' GROUP BY s.site_name ORDER BY 2
+- id: fill_rate
+  ask: "What is our fill rate by priority?"
+  sql: |
+    SELECT o.priority, ROUND(100.0 * SUM(l.qty_picked) / SUM(l.qty_ordered), 2) AS fill_rate_pct
+    FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id
+    WHERE canon('orders.status', o.status) = 'Shipped' GROUP BY o.priority ORDER BY 2
+- id: orders_category
+  ask: "How many different orders included at least one Electronics product?"
+  sql: |
+    SELECT COUNT(DISTINCT l.order_id) AS orders FROM order_lines AS l JOIN items AS i ON i.sku = l.sku
+    WHERE canon('items.category', i.category) = 'Electronics'
+- id: top_products
+  ask: "What are the top five products by units ordered, leaving out cancelled orders?"
+  sql: |
+    SELECT i.sku, i.description, SUM(l.qty_ordered) AS units FROM order_lines AS l
+    JOIN orders AS o ON o.order_id = l.order_id JOIN items AS i ON i.sku = l.sku
+    WHERE canon('orders.status', o.status) <> 'Cancelled' GROUP BY i.sku, i.description ORDER BY 3 DESC LIMIT 5
+- id: lines_per_order
+  ask: "On average, how many lines does an order have at each site?"
+  sql: |
+    SELECT o.site_id, ROUND(1.0 * COUNT(*) / COUNT(DISTINCT o.order_id), 2) AS lines_per_order
+    FROM orders AS o JOIN order_lines AS l ON l.order_id = o.order_id GROUP BY o.site_id ORDER BY 2 DESC
+- id: order_weeks
+  ask: "Show orders created per day in the week starting 2026-11-23."
+  sql: "SELECT DATE(created_at) AS day, COUNT(*) AS orders FROM orders WHERE created_at >= '2026-11-23' AND created_at < '2026-11-30' GROUP BY 1 ORDER BY 1"
+- id: hours_vs_orders
+  ask: "How many picking hours did each site use per 100 shipped orders?"
+  sql: |
+    WITH h AS (SELECT site_id, SUM(hours) AS hours FROM labour WHERE area = 'Picking' GROUP BY site_id),
+    o AS (SELECT site_id, COUNT(*) AS shipped FROM orders WHERE canon('orders.status', status) = 'Shipped' GROUP BY site_id)
+    SELECT h.site_id, ROUND(100.0 * h.hours / o.shipped, 1) AS hours_per_100 FROM h JOIN o ON o.site_id = h.site_id ORDER BY 2 DESC
+- id: missing_due
+  ask: "How many orders have no promised ship time?"
+  sql: "SELECT COUNT(*) AS orders_without_due FROM orders WHERE due_at IS NULL"
+- {id: code_nine, ask: "What was equipment doing during the minutes logged as status 9?", kind: cannot}
+- {id: revenue, ask: "Which site made the most revenue in October?", kind: cannot}
+- {id: forecast_staff, ask: "Which picker is the fastest?", kind: cannot}
+- {id: best_site, ask: "Which site is performing best?", kind: clarify}

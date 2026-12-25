@@ -1,0 +1,237 @@
+{
+ "correct_queries": 24,
+ "false_alarms": [],
+ "mistakes": {
+  "Inconsistent spelling ignored": {
+   "broken": 14,
+   "database_error": 0,
+   "silent": 14,
+   "silent_stopped": 14,
+   "missed": []
+  },
+  "Join repeats rows": {
+   "broken": 15,
+   "database_error": 2,
+   "silent": 13,
+   "silent_stopped": 8,
+   "missed": [
+    {
+     "question": "open_orders",
+     "sql": "SELECT COUNT(*) AS open_orders FROM orders JOIN order_lines AS extra ON extra.order_id = orders.order_id WHERE CANON('orders.status', status) = 'Open'"
+    },
+    {
+     "question": "status_mix",
+     "sql": "SELECT CANON('orders.status', status) AS order_status, COUNT(*) AS orders FROM orders JOIN order_lines AS extra ON extra.order_id = orders.order_id GROUP BY 1 ORDER BY 2 DESC"
+    },
+    {
+     "question": "machine_count",
+     "sql": "SELECT site_id, COUNT(*) AS forklifts FROM equipment JOIN equipment_log AS extra ON extra.equip_id = equipment.equip_id WHERE CANON('equipment.kind', kind) = 'Forklift' GROUP BY site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "order_weeks",
+     "sql": "SELECT DATE(created_at) AS day, COUNT(*) AS orders FROM orders JOIN order_lines AS extra ON extra.order_id = orders.order_id WHERE created_at >= '2026-11-23' AND created_at < '2026-11-30' GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "question": "missing_due",
+     "sql": "SELECT COUNT(*) AS orders_without_due FROM orders JOIN order_lines AS extra ON extra.order_id = orders.order_id WHERE due_at IS NULL"
+    }
+   ]
+  },
+  "Filter value that does not exist": {
+   "broken": 14,
+   "database_error": 0,
+   "silent": 14,
+   "silent_stopped": 14,
+   "missed": []
+  },
+  "Column that does not exist": {
+   "broken": 136,
+   "database_error": 136,
+   "silent": 0,
+   "silent_stopped": 0,
+   "missed": []
+  },
+  "Filter left out": {
+   "broken": 16,
+   "database_error": 0,
+   "silent": 16,
+   "silent_stopped": 0,
+   "missed": [
+    {
+     "question": "open_orders",
+     "sql": "SELECT COUNT(*) AS open_orders FROM orders"
+    },
+    {
+     "question": "on_time_month",
+     "sql": "SELECT SUBSTRING(o.created_at, 1, 7) AS month, ROUND(100.0 * AVG(o.shipped_at <= o.due_at), 1) AS on_time_pct FROM orders AS o JOIN sites AS s ON s.site_id = o.site_id WHERE CANON('orders.status', o.status) = 'Shipped' GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "question": "cancel_rate",
+     "sql": "SELECT ROUND(100.0 * AVG(CANON('orders.status', status) = 'Cancelled'), 1) AS cancelled_pct FROM orders"
+    },
+    {
+     "question": "low_stock",
+     "sql": "SELECT site_id, COUNT(*) AS products_below FROM stock_snapshots WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "stock_weight",
+     "sql": "SELECT ROUND(SUM(k.on_hand * i.unit_weight * CASE CANON('items.weight_uom', i.weight_uom) WHEN 'lb' THEN 0.45359237 ELSE 1 END), 0) AS total_kg FROM stock_snapshots AS k JOIN items AS i ON i.sku = k.sku JOIN sites AS s ON s.site_id = k.site_id WHERE k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots)"
+    },
+    {
+     "question": "downtime",
+     "sql": "SELECT s.site_name, ROUND(SUM(l.minutes) / 60.0, 1) AS repair_hours FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id JOIN sites AS s ON s.site_id = e.site_id WHERE l.work_date BETWEEN '2026-11-01' AND '2026-11-30' GROUP BY s.site_name ORDER BY 2 DESC"
+    },
+    {
+     "question": "downtime",
+     "sql": "SELECT s.site_name, ROUND(SUM(l.minutes) / 60.0, 1) AS repair_hours FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id JOIN sites AS s ON s.site_id = e.site_id WHERE l.stat_cd = 3 GROUP BY s.site_name ORDER BY 2 DESC"
+    },
+    {
+     "question": "machine_count",
+     "sql": "SELECT site_id, COUNT(*) AS forklifts FROM equipment GROUP BY site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "packing_site",
+     "sql": "SELECT s.site_name, ROUND(1.0 * SUM(l.units) / SUM(l.hours), 1) AS units_per_hour FROM labour AS l JOIN sites AS s ON s.site_id = l.site_id GROUP BY s.site_name ORDER BY 2"
+    },
+    {
+     "question": "fill_rate",
+     "sql": "SELECT o.priority, ROUND(100.0 * SUM(l.qty_picked) / SUM(l.qty_ordered), 2) AS fill_rate_pct FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id GROUP BY o.priority ORDER BY 2"
+    },
+    {
+     "question": "orders_category",
+     "sql": "SELECT COUNT(DISTINCT l.order_id) AS orders FROM order_lines AS l JOIN items AS i ON i.sku = l.sku"
+    },
+    {
+     "question": "top_products",
+     "sql": "SELECT i.sku, i.description, SUM(l.qty_ordered) AS units FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id JOIN items AS i ON i.sku = l.sku GROUP BY i.sku, i.description ORDER BY 3 DESC LIMIT 5"
+    },
+    {
+     "question": "order_weeks",
+     "sql": "SELECT DATE(created_at) AS day, COUNT(*) AS orders FROM orders WHERE created_at < '2026-11-30' GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "question": "hours_vs_orders",
+     "sql": "WITH h AS (SELECT site_id, SUM(hours) AS hours FROM labour GROUP BY site_id), o AS (SELECT site_id, COUNT(*) AS shipped FROM orders WHERE CANON('orders.status', status) = 'Shipped' GROUP BY site_id) SELECT h.site_id, ROUND(100.0 * h.hours / o.shipped, 1) AS hours_per_100 FROM h JOIN o ON o.site_id = h.site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "hours_vs_orders",
+     "sql": "WITH h AS (SELECT site_id, SUM(hours) AS hours FROM labour WHERE area = 'Picking' GROUP BY site_id), o AS (SELECT site_id, COUNT(*) AS shipped FROM orders GROUP BY site_id) SELECT h.site_id, ROUND(100.0 * h.hours / o.shipped, 1) AS hours_per_100 FROM h JOIN o ON o.site_id = h.site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "missing_due",
+     "sql": "SELECT COUNT(*) AS orders_without_due FROM orders"
+    }
+   ]
+  },
+  "Comparison the wrong way round": {
+   "broken": 4,
+   "database_error": 0,
+   "silent": 4,
+   "silent_stopped": 0,
+   "missed": [
+    {
+     "question": "on_time_site",
+     "sql": "SELECT s.site_name, ROUND(100.0 * AVG(o.shipped_at > o.due_at), 1) AS on_time_pct FROM orders AS o JOIN sites AS s ON s.site_id = o.site_id WHERE CANON('orders.status', o.status) = 'Shipped' GROUP BY s.site_name ORDER BY 2"
+    },
+    {
+     "question": "on_time_month",
+     "sql": "SELECT SUBSTRING(o.created_at, 1, 7) AS month, ROUND(100.0 * AVG(o.shipped_at > o.due_at), 1) AS on_time_pct FROM orders AS o JOIN sites AS s ON s.site_id = o.site_id WHERE s.site_name = 'Calgary' AND CANON('orders.status', o.status) = 'Shipped' GROUP BY 1 ORDER BY 1"
+    },
+    {
+     "question": "low_stock",
+     "sql": "SELECT site_id, COUNT(*) AS products_below FROM stock_snapshots WHERE on_hand > reorder_point AND snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "order_weeks",
+     "sql": "SELECT DATE(created_at) AS day, COUNT(*) AS orders FROM orders WHERE created_at >= '2026-11-23' AND created_at > '2026-11-30' GROUP BY 1 ORDER BY 1"
+    }
+   ]
+  },
+  "Weekly snapshots added up": {
+   "broken": 5,
+   "database_error": 0,
+   "silent": 5,
+   "silent_stopped": 5,
+   "missed": []
+  },
+  "Average in place of a sum": {
+   "broken": 16,
+   "database_error": 0,
+   "silent": 16,
+   "silent_stopped": 0,
+   "missed": [
+    {
+     "question": "stock_site",
+     "sql": "SELECT s.site_name, AVG(k.on_hand) AS units_on_hand FROM stock_snapshots AS k JOIN sites AS s ON s.site_id = k.site_id WHERE k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY s.site_name ORDER BY 2 DESC"
+    },
+    {
+     "question": "stock_trend",
+     "sql": "SELECT snapshot_date, AVG(on_hand) AS units_on_hand FROM stock_snapshots GROUP BY snapshot_date ORDER BY snapshot_date"
+    },
+    {
+     "question": "storage_util",
+     "sql": "WITH used AS (SELECT site_id, AVG(slots_used) AS slots FROM stock_snapshots WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY site_id) SELECT s.site_name, ROUND(100.0 * u.slots / s.storage_slots, 1) AS storage_used_pct FROM used AS u JOIN sites AS s ON s.site_id = u.site_id ORDER BY 2 DESC"
+    },
+    {
+     "question": "stock_category",
+     "sql": "SELECT CANON('items.category', i.category) AS product_category, AVG(k.slots_used) AS slots FROM stock_snapshots AS k JOIN items AS i ON i.sku = k.sku WHERE k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots) GROUP BY 1 ORDER BY 2 DESC"
+    },
+    {
+     "question": "stock_weight",
+     "sql": "SELECT ROUND(AVG(k.on_hand * i.unit_weight * CASE CANON('items.weight_uom', i.weight_uom) WHEN 'lb' THEN 0.45359237 ELSE 1 END), 0) AS total_kg FROM stock_snapshots AS k JOIN items AS i ON i.sku = k.sku JOIN sites AS s ON s.site_id = k.site_id WHERE s.site_name = 'Laval' AND k.snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots)"
+    },
+    {
+     "question": "equip_util",
+     "sql": "SELECT CANON('equipment.kind', e.kind) AS machine, ROUND(100.0 * SUM(CASE WHEN l.stat_cd = 1 THEN l.minutes ELSE 0 END) / AVG(l.minutes), 1) AS running_pct FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id GROUP BY 1 ORDER BY 2 DESC"
+    },
+    {
+     "question": "equip_util",
+     "sql": "SELECT CANON('equipment.kind', e.kind) AS machine, ROUND(100.0 * AVG(CASE WHEN l.stat_cd = 1 THEN l.minutes ELSE 0 END) / SUM(l.minutes), 1) AS running_pct FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id GROUP BY 1 ORDER BY 2 DESC"
+    },
+    {
+     "question": "downtime",
+     "sql": "SELECT s.site_name, ROUND(AVG(l.minutes) / 60.0, 1) AS repair_hours FROM equipment_log AS l JOIN equipment AS e ON e.equip_id = l.equip_id JOIN sites AS s ON s.site_id = e.site_id WHERE l.stat_cd = 3 AND l.work_date BETWEEN '2026-11-01' AND '2026-11-30' GROUP BY s.site_name ORDER BY 2 DESC"
+    },
+    {
+     "question": "productivity",
+     "sql": "SELECT area, ROUND(1.0 * SUM(units) / AVG(hours), 1) AS units_per_hour FROM labour GROUP BY area ORDER BY 2 DESC"
+    },
+    {
+     "question": "productivity",
+     "sql": "SELECT area, ROUND(1.0 * AVG(units) / SUM(hours), 1) AS units_per_hour FROM labour GROUP BY area ORDER BY 2 DESC"
+    },
+    {
+     "question": "packing_site",
+     "sql": "SELECT s.site_name, ROUND(1.0 * SUM(l.units) / AVG(l.hours), 1) AS units_per_hour FROM labour AS l JOIN sites AS s ON s.site_id = l.site_id WHERE l.area = 'Packing' GROUP BY s.site_name ORDER BY 2"
+    },
+    {
+     "question": "packing_site",
+     "sql": "SELECT s.site_name, ROUND(1.0 * AVG(l.units) / SUM(l.hours), 1) AS units_per_hour FROM labour AS l JOIN sites AS s ON s.site_id = l.site_id WHERE l.area = 'Packing' GROUP BY s.site_name ORDER BY 2"
+    },
+    {
+     "question": "fill_rate",
+     "sql": "SELECT o.priority, ROUND(100.0 * SUM(l.qty_picked) / AVG(l.qty_ordered), 2) AS fill_rate_pct FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id WHERE CANON('orders.status', o.status) = 'Shipped' GROUP BY o.priority ORDER BY 2"
+    },
+    {
+     "question": "fill_rate",
+     "sql": "SELECT o.priority, ROUND(100.0 * AVG(l.qty_picked) / SUM(l.qty_ordered), 2) AS fill_rate_pct FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id WHERE CANON('orders.status', o.status) = 'Shipped' GROUP BY o.priority ORDER BY 2"
+    },
+    {
+     "question": "top_products",
+     "sql": "SELECT i.sku, i.description, AVG(l.qty_ordered) AS units FROM order_lines AS l JOIN orders AS o ON o.order_id = l.order_id JOIN items AS i ON i.sku = l.sku WHERE CANON('orders.status', o.status) <> 'Cancelled' GROUP BY i.sku, i.description ORDER BY 3 DESC LIMIT 5"
+    },
+    {
+     "question": "hours_vs_orders",
+     "sql": "WITH h AS (SELECT site_id, AVG(hours) AS hours FROM labour WHERE area = 'Picking' GROUP BY site_id), o AS (SELECT site_id, COUNT(*) AS shipped FROM orders WHERE CANON('orders.status', status) = 'Shipped' GROUP BY site_id) SELECT h.site_id, ROUND(100.0 * h.hours / o.shipped, 1) AS hours_per_100 FROM h JOIN o ON o.site_id = h.site_id ORDER BY 2 DESC"
+    }
+   ]
+  },
+  "Units not converted": {
+   "broken": 2,
+   "database_error": 0,
+   "silent": 2,
+   "silent_stopped": 2,
+   "missed": []
+  }
+ }
+}

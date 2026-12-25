@@ -1,0 +1,64 @@
+# Prepared examples for visitors without an API key. The SQL, checks, charts and tables are live.
+# Drafts and summaries are written by hand. The first draft shows a typical mistake where there is one.
+- ask: "How full is each warehouse?"
+  drafts:
+    - |
+      SELECT s.site_name,
+        ROUND(100.0 * SUM(k.slots_used) / SUM(s.storage_slots), 1) AS storage_used_pct
+      FROM stock_snapshots AS k
+      JOIN sites AS s ON s.site_id = k.site_id
+      GROUP BY s.site_name
+    - |
+      WITH used AS (
+        SELECT site_id, SUM(slots_used) AS slots
+        FROM stock_snapshots
+        WHERE snapshot_date = (SELECT MAX(snapshot_date) FROM stock_snapshots)
+        GROUP BY site_id
+      )
+      SELECT s.site_name, ROUND(100.0 * u.slots / s.storage_slots, 1) AS storage_used_pct
+      FROM used AS u
+      JOIN sites AS s ON s.site_id = u.site_id
+      ORDER BY storage_used_pct DESC
+  reading: "Storage slots in use as a share of all slots, at the latest count on 2026-11-29."
+  chart: {type: bar, x: site_name, y: storage_used_pct}
+  summary: "{0.site_name} is the fullest at {0.storage_used_pct}%. {2.site_name} has the most room, with {2.storage_used_pct}% of its slots in use."
+- ask: "How has the on-time rate changed by month at each site?"
+  drafts:
+    - |
+      SELECT SUBSTR(o.created_at, 1, 7) AS month, s.site_name,
+        ROUND(100.0 * AVG(o.shipped_at <= o.due_at), 1) AS on_time_pct
+      FROM orders AS o
+      JOIN sites AS s ON s.site_id = o.site_id
+      WHERE o.status = 'Shipped'
+      GROUP BY month, s.site_name
+    - |
+      SELECT SUBSTR(o.created_at, 1, 7) AS month, s.site_name,
+        ROUND(100.0 * AVG(o.shipped_at <= o.due_at), 1) AS on_time_pct
+      FROM orders AS o
+      JOIN sites AS s ON s.site_id = o.site_id
+      WHERE canon('orders.status', o.status) = 'Shipped'
+      GROUP BY month, s.site_name
+      ORDER BY month, on_time_pct
+  reading: "Shipped orders that left at or before their promised time, by the month they were created, June to November 2026."
+  chart: {type: line, x: month, y: on_time_pct, series: site_name}
+  summary: "Calgary fell to {-3.on_time_pct}% in November, while the other two sites were at {-2.on_time_pct}% or higher."
+- ask: "Which site lost the most hours to equipment repair in November 2026?"
+  drafts:
+    - |
+      SELECT s.site_name, ROUND(SUM(l.minutes) / 60.0, 1) AS repair_hours
+      FROM equipment_log AS l
+      JOIN equipment AS e ON e.equip_id = l.equip_id
+      JOIN sites AS s ON s.site_id = e.site_id
+      WHERE l.stat_cd = 3 AND l.work_date BETWEEN '2026-11-01' AND '2026-11-30'
+      GROUP BY s.site_name
+      ORDER BY repair_hours DESC
+  reading: "Machine hours logged as down for repair, November 2026."
+  chart: {type: bar, x: site_name, y: repair_hours}
+  summary: "{0.site_name} lost the most, with {0.repair_hours} hours. {1.site_name} was next at {1.repair_hours}."
+- ask: "What was equipment doing during the minutes logged as status 9?"
+  drafts:
+    - |
+      SELECT ROUND(SUM(minutes) / 60.0) AS maintenance_hours
+      FROM equipment_log
+      WHERE stat_cd = 9
+  cannot: "The data does not say. Status 9 appears in the equipment log, but nobody has documented what it means. Someone who runs the logging system would need to explain it."
